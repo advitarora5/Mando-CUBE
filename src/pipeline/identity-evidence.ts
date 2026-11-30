@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { htmlToText } from "../domain/ingestion/quote.ts";
 import { normalizeName } from "../domain/ingestion/normalize.ts";
-import { WebsiteHttp } from "./website.ts";
+import { links, WebsiteHttp } from "./website.ts";
 import { corporateFallback, MIN_CORPORATE_TEXT } from "./corporate-fallback.ts";
 import { digest, EMPLOYER_CONTEXT, identityCaseSchema, MAX_IDENTITY_AGE_MS, type IdentityCase, type IdentitySource, type IdentityGroup } from "./identity.ts";
 import type { PipelineContext, WebsiteCapture } from "./types.ts";
@@ -70,11 +70,19 @@ export function exactSiteCapture(capture: WebsiteCapture, target: IdentityTarget
   } catch { return false; }
 }
 
+export function corporateIdentityLinks(html: string, pageUrl: string): string[] {
+  const home = new URL(pageUrl);
+  return [...new Set(links(html, pageUrl).filter(({ url, label }) => url.protocol === "https:"
+    && !url.username && !url.password && !url.port && url.hostname === home.hostname
+    && /about|who.we.are|our.company|careers?|legal|privacy/i.test(`${label} ${url.pathname}`))
+    .map(({ url }) => { url.search = ""; url.hash = ""; return url.href; }))].filter(url => url !== home.href).slice(0, 2);
+}
+
 // Read-only with respect to PipelineStore. Live evidence is frozen in the returned packet.
 // corporateFallback is opt-in: when the corporate page is unreadable, try provenance-verified first-party pages
 // (see corporate-fallback.ts). It only changes which corporate page is collected.
 export async function prepareIdentityCase(ctx: PipelineContext, input: unknown, http: WebsiteHttp,
-  opts: { refreshJobs?: boolean; corporateFallback?: { secRows: unknown } } = {}): Promise<IdentityCase> {
+  opts: { refreshJobs?: boolean; recoverCorporatePages?: boolean; corporateFallback?: { secRows: unknown } } = {}): Promise<IdentityCase> {
   const target = identityTargetSchema.parse(input);
   const packet: IdentityCase = { ...target, prepared_at: ctx.now().toISOString(), sources: [], errors: [] };
   let corporatePage: { url: string; html: string } | null = null;
@@ -86,6 +94,32 @@ export async function prepareIdentityCase(ctx: PipelineContext, input: unknown, 
     const evidence = corporateEvidence(home.html);
     packet.sources.push({ ...source("corporate", home.url, home.html, evidence.text, packet.prepared_at, null), identity_groups: evidence.identity_groups });
   } catch (error) { packet.errors.push(`corporate: ${(error as Error).message}`); }
+  if (opts.recoverCorporatePages) {
+    const current = packet.sources.find(s => s.side === "corporate");
+    if (corporatePage && current && current.text.trim().length < MIN_CORPORATE_TEXT) {
+      for (const url of corporateIdentityLinks(corporatePage.html, corporatePage.url)) {
+        try {
+          const page = await http.page(url, MAX_CORPORATE_PAGE, new URL(corporatePage.url).hostname);
+          if (new URL(page.url).hostname !== new URL(corporatePage.url).hostname) {
+            packet.errors.push(`corporate recovery: off-host redirect rejected at ${url}`);
+            continue;
+          }
+          const evidence = corporateEvidence(page.html);
+          if (evidence.text.trim().length < MIN_CORPORATE_TEXT) {
+            packet.errors.push(`corporate recovery: too little readable text at ${url}`);
+            continue;
+          }
+          packet.sources = packet.sources.filter(s => s.side !== "corporate");
+          packet.sources.unshift({ ...source("corporate", page.url, page.html, evidence.text, packet.prepared_at, null), identity_groups: evidence.identity_groups });
+          break;
+        } catch (error) { packet.errors.push(`corporate recovery: ${url}: ${(error as Error).message}`); }
+      }
+      if (!packet.sources.some(s => s.side === "corporate" && s.text.trim().length >= MIN_CORPORATE_TEXT)) {
+        packet.errors.push(`corporate: evidence too thin (${current.text.trim().length} characters at ${current.url})`);
+        packet.sources = packet.sources.filter(s => s.side !== "corporate");
+      }
+    }
+  }
   if (opts.corporateFallback) {
     const current = packet.sources.find(s => s.side === "corporate");
     if (!current || current.text.trim().length < MIN_CORPORATE_TEXT) {

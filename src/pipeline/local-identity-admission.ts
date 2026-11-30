@@ -3,7 +3,9 @@
 import { SupabaseStore } from "./store/supabase.ts";
 import { normalizeDomain, normalizeName } from "../domain/ingestion/normalize.ts";
 import { corporateCandidates } from "./collectors/corporate-careers.ts";
+import { corporateCandidateUrl } from "./website-candidates.ts";
 import { prepareIdentityCase } from "./identity-evidence.ts";
+import { identityAttemptDiagnostics } from "./identity-diagnostics.ts";
 import { IDENTITY_MODEL_OPTIONS, MAX_IDENTITY_AGE_MS, reusableIdentity, sourceIdentityGroups, verifyIdentity, type IdentityCase, type IdentityResult } from "./identity.ts";
 import { OllamaProvider } from "./llm.ts";
 import type { EmployerWebsiteLink, PipelineContext, WebsiteResolution, WorkdaySite } from "./types.ts";
@@ -38,14 +40,14 @@ const careersParent = (url: string) => {
   const labels = new URL(url).hostname.split(".");
   return labels.length >= 3 && CAREERS_LABEL.test(labels[0]) ? `https://${labels.slice(1).join(".")}/` : null;
 };
-export function identityCorporateUrls(evidenceUrls: string[], guessedUrls: string[], nameTerms: string[] = []): string[] {
+export function identityCorporateUrls(evidenceUrls: string[], guessedUrls: string[], nameTerms: string[] = [], discoveredUrls: string[] = []): string[] {
   const safe = (url: string) => {
-    try { const u = new URL(url); return u.protocol === "https:" && !u.username && !u.password && !u.port; } catch { return false; }
+    return !!corporateCandidateUrl(url);
   };
   const named = (url: string) => hostCarriesName(url, nameTerms);
   const isCom = (url: string) => new URL(url).hostname.endsWith(".com");
   const evidence = evidenceUrls.filter(safe).flatMap(url => { const parent = careersParent(url); return parent ? [url, parent] : [url]; }), guesses = guessedUrls.filter(safe);
-  return [...new Set([...evidence.filter(named), ...guesses.filter(isCom), ...evidence.filter(url => !named(url)), ...guesses.filter(url => !isCom(url))])].slice(0, 3);
+  return [...new Set([...evidence.filter(named), ...discoveredUrls.filter(safe), ...guesses.filter(isCom), ...evidence.filter(url => !named(url)), ...guesses.filter(url => !isCom(url))])].slice(0, 3);
 }
 
 // The name a guessed host stands for, and whether that name's .com answered. A company whose .com exists does not
@@ -87,7 +89,7 @@ export function targetNameWritten(packet: IdentityCase, target: string): boolean
   });
 }
 
-export type LocalAdmissionCandidate = { name: string; corporate_urls?: string[] };
+export type LocalAdmissionCandidate = { name: string; corporate_urls?: string[]; discovered_urls?: string[] };
 export type LocalIdentityAdmission = {
   names: Set<string>;
   resolve(ctx: PipelineContext, name: string, sites: WorkdaySite[], http: WebsiteHttp, refs: EmployerWebsiteLink[]): Promise<WebsiteResolution>;
@@ -167,7 +169,7 @@ async function identityAdmission(ctx: PipelineContext, candidates: LocalAdmissio
   if (approvedDigest && tag.digest !== approvedDigest) throw Error("Local model revision does not match the approved revision");
   const llm = new OllamaProvider({ host: opts.host, model: opts.model, fetchImpl: ctx.fetch, timeoutMs, ...IDENTITY_MODEL_OPTIONS });
   const packets: IdentityCase[] = [], results: IdentityResult[] = [];
-  const outcomes: { name: string; status: string; reason: string; domain: string | null }[] = [];
+  const outcomes: { name: string; status: string; reason: string; domain: string | null; failure_codes: string[]; attempts: ReturnType<typeof identityAttemptDiagnostics>[] }[] = [];
   let checks = 0, cacheHits = 0;
   const allowedNames = new Set(candidates.map(candidate => normalizeName(candidate.name)));
   const persist = () => {
@@ -182,12 +184,14 @@ async function identityAdmission(ctx: PipelineContext, candidates: LocalAdmissio
     async resolve(context, name, sites, http, refs) {
       guard(context);
       const normalized = normalizeName(name), now = context.now().toISOString();
+      const attempts: ReturnType<typeof identityAttemptDiagnostics>[] = [];
       const resolution: WebsiteResolution = { normalized_name: normalized, company_name: name, domain: null,
         status: "unresolved", reason: "no enabled exact Workday site discovered", input_signature: approvedDigest ? "approved-ai-admission" : "local-ai-admission",
         checked_at: now, next_check_at: now, evidence: { candidates: [], checks: [] } };
       const finish = (reason: string, domain: string | null = null) => {
         resolution.reason = reason; resolution.domain = domain; resolution.status = domain ? "confirmed" : "unresolved";
-        outcomes.push({ name, status: resolution.status, reason, domain }); persist(); return resolution;
+        outcomes.push({ name, status: resolution.status, reason, domain,
+          failure_codes: domain ? [] : [...new Set(attempts.flatMap(attempt => attempt.failure_codes))], attempts }); persist(); return resolution;
       };
       if (!allowedNames.has(normalized)) return finish("candidate outside identity admission scope");
       if (!sites.length) return finish(resolution.reason);
@@ -208,7 +212,8 @@ async function identityAdmission(ctx: PipelineContext, candidates: LocalAdmissio
       const observedUrls = [...refs.map(r => `https://${r.domain}/`), ...(captures ?? []).map(c => c.url),
         ...domains.map(domain => `https://${domain}/`), ...(cached?.domain ? [`https://${cached.domain}/`] : [])];
       const nameTerms = [...new Set([...sites.map(site => site.tenant), normalized.replace(/ /g, ""), ...normalized.split(" ").filter(word => word.length >= 3)])];
-      const urls = identityCorporateUrls(observedUrls, [...explicit, ...corporateCandidates(name, domains, undefined)], nameTerms);
+      const discovered = candidates.find(c => normalizeName(c.name) === normalized)?.discovered_urls ?? [];
+      const urls = identityCorporateUrls(observedUrls, [...explicit, ...corporateCandidates(name, domains, undefined)], nameTerms, discovered);
       const frozen = opts.packets?.filter(p => normalizeName(p.target_name) === normalized);
       const candidatesByUrl = [...new Set(frozen ? frozen.map(p => p.corporate_url) : urls)].filter(url => {
         try { const u = new URL(url); return u.protocol === "https:" && !u.username && !u.password && !u.port; } catch { return false; }
@@ -237,6 +242,7 @@ async function identityAdmission(ctx: PipelineContext, candidates: LocalAdmissio
           if (cached) cacheHits++;
           else if (result.status !== "insufficient_input") checks++;
           results.push(result); persist();
+          attempts.push(identityAttemptDiagnostics(packet, result));
           // When a consistency check held the model's verdict, show that reason rather than the model's own explanation.
           let detail = result.error ?? result.answer?.explanation ?? "";
           const held = result.answer?.consistency_holds ?? [];
@@ -267,7 +273,8 @@ async function identityAdmission(ctx: PipelineContext, candidates: LocalAdmissio
       if (confirmed.size > 1) return finish("multiple corporate domains matched; human review required");
       if (incomplete) return finish("AI check limit reached; candidate remains held");
       if (nameUnverified) return finish("corporate and Workday sites match, but the candidate's name is a first-word guess not written in their evidence; human review required");
-      return finish("AI did not confirm: different company, uncertainty, missing input or model failure; see identity-results");
+      const failures = [...new Set(attempts.flatMap(attempt => attempt.failure_codes))];
+      return finish(`AI did not confirm: ${failures.join(", ") || "no eligible corporate evidence"}; see per-attempt diagnostics`);
     },
   };
 }

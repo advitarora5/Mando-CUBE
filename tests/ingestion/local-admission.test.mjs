@@ -68,8 +68,11 @@ async function admit({ sites, packets, verdicts, maxChecks = 3, http = null, cor
     const { sources } = JSON.parse(JSON.parse(init.body).messages[1].content);
     return new Response(JSON.stringify({ message: { content: JSON.stringify(answer(verdict, sources)) } }));
   } });
-  const policy = await localIdentityAdmission(ctx, [{ name, corporate_urls }], { host: 'http://127.0.0.1:11434', model: 'qwen2.5:7b', maxChecks, packets, save: () => {} });
-  return { result: await policy.resolve(ctx, name, sites, http, refs), calls: () => calls };
+  let outcomes;
+  const policy = await localIdentityAdmission(ctx, [{ name, corporate_urls }], { host: 'http://127.0.0.1:11434', model: 'qwen2.5:7b', maxChecks, packets,
+    save: (name, value) => { if (name === 'identity-outcomes') outcomes = structuredClone(value); } });
+  const result = await policy.resolve(ctx, name, sites, http, refs);
+  return { result, outcomes, calls: () => calls };
 }
 // Live evidence collection with fake pages. `pages` maps a URL to its HTML or to the error it fails with.
 function fakeHttp(pages) {
@@ -85,6 +88,15 @@ function fakeHttp(pages) {
   } };
 }
 const named = '<html><title>Fernhill Electric</title><body>Fernhill Electric builds switchgear.</body></html>';
+
+test('unresolved outcome explains collection failures without calling the model', async () => {
+  const http = fakeHttp({ 'https://fernhill.com/': 'website HTTP 403' });
+  const { result, outcomes, calls } = await admit({ sites: [site('Staff')], verdicts: [], http, corporate_urls: ['https://fernhill.com/'] });
+  assert.equal(calls(), 0);
+  assert.match(result.reason, /website_access_blocked/);
+  assert.ok(outcomes[0].failure_codes.includes('missing_corporate_input'));
+  assert.match(outcomes[0].attempts[0].collection_errors.join(' '), /HTTP 403/);
+});
 
 test('first-word guess: a true site match does not admit a candidate whose name is not in the evidence', async () => {
   // Fictional version of a real pending case: an electric company guessed onto a college's Workday tenant.

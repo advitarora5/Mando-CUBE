@@ -13,7 +13,18 @@ test('posting links that do not carry the company name wait behind .com guesses'
   const guesses = ['https://fernhill.com/', 'https://fernhill.org/'];
   assert.deepEqual(identityCorporateUrls(links, guesses, ['fernhill']), ['https://careers.fernhill.example/', 'https://fernhill.example/', 'https://fernhill.com/']);
   const unnamed = ['https://www.eeoc.gov/', 'https://fernhill.example/'];
-  assert.deepEqual(identityCorporateUrls(unnamed, guesses, ['fernhill']), ['https://fernhill.example/', 'https://fernhill.com/', 'https://www.eeoc.gov/']);
+  assert.deepEqual(identityCorporateUrls(unnamed, guesses, ['fernhill']), ['https://fernhill.example/', 'https://fernhill.com/', 'https://fernhill.org/']);
+});
+
+test('discovered non-com corporate domains precede nonexistent slug guesses without becoming proof', () => {
+  assert.deepEqual(identityCorporateUrls(['https://www.eeoc.gov/'],
+    ['https://centrecollege.com/', 'https://centrecollege.org/', 'https://centrecollege.edu/'], ['centrecollege'],
+    ['https://centre.edu/']), ['https://centre.edu/', 'https://centrecollege.com/', 'https://centrecollege.org/']);
+});
+
+test('known social, regulatory and Workday references cannot take a corporate candidate slot', () => {
+  assert.deepEqual(identityCorporateUrls(['https://www.eeoc.gov/', 'https://www.linkedin.com/company/acme/',
+    'https://acme.wd1.myworkdayjobs.com/External', 'https://acme.com/'], [], ['acme']), ['https://acme.com/']);
 });
 
 test('a careers host brings its parent domain along as a hypothesis, for any depth of domain', () => {

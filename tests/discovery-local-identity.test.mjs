@@ -49,6 +49,19 @@ test('new candidates go before held ones, and a held candidate runs once nothing
   assert.equal((await selectLocalIdentityCandidates(store))[0].name, 'Heldco', 'a new signal on a held name does not make it new');
 });
 
+test('new website hypotheses invalidate retry cooldown without admitting or renaming a candidate', async () => {
+  const store = { reviewItems: async () => [], unassignedSignals: async () => [{ company_name: 'College' }],
+    workdaySites: async () => [{ id: 'college', normalized_name: 'college', tenant: 'college', enabled: true, company_id: null }] };
+  const [original] = await selectLocalIdentityCandidates(store, { now: 1000 });
+  const retries = { college: { signature: original.retry_signature, retry_after: 5000 } };
+  assert.deepEqual(await selectLocalIdentityCandidates(store, { retries, now: 2000 }), []);
+  const [updated] = await selectLocalIdentityCandidates(store, { retries, now: 2000,
+    websiteCandidates: [{ name: 'College', corporate_urls: ['https://college.edu/'] }] });
+  assert.equal(updated.name, 'College');
+  assert.deepEqual(updated.discovered_urls, ['https://college.edu/']);
+  assert.notEqual(updated.retry_signature, original.retry_signature);
+});
+
 test('held first still respects the cooldown, so a batch without due holds moves on to new names', async () => {
   const sites = ['newco', 'heldco'].map(normalized_name => ({ id: normalized_name, normalized_name, capture_id: 'same', enabled: true, company_id: null }));
   const store = { reviewItems: async () => [{ candidate_name: 'Heldco', normalized_name: 'heldco', status: 'pending', reason: 'no_website', created_at: '2026-01-01' }],

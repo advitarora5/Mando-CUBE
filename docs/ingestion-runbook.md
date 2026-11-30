@@ -138,6 +138,54 @@ Negative/uncertain verdicts, absent evidence and failures remain held. Exhausted
 a candidate unless one corporate domain has already passed against every site.
 AI confirmation is never written to the normal direct-link cache.
 
+#### Recover corporate website candidates before retrying identity
+
+When a tenant slug produces nonexistent domains, prepare a separate free-search manifest:
+
+```sh
+npm run websites:discover -- --limit 5 --output var/discovery/website-candidates.json
+```
+
+This reads only pending `no_website` reviews, oldest first with a stable ID tie-breaker, and performs
+one TinyFish search per company (default five, maximum 25). It uses the normal Treg configuration,
+sends the observed legal employer name when a fresh HTTP-200 posting from an enabled exact Workday
+tenant/site supplies one, and otherwise searches the candidate name. Employer names are hints only:
+they cannot rename the target or prove that the discovered tenant belongs to the intended account. It
+sends a zero-dollar ceiling, requires explicit zero-charge receipts, and checkpoints the local JSON
+after each successful search. It does not update the database, fetch suggested websites, invoke AI,
+admit companies, or look up contacts. Keep the manifest private under `var/`.
+
+Set `DISCOVERY_WEBSITE_CANDIDATES_FILE=var/discovery/website-candidates.json` on the existing local or
+approved AI discovery command. All original execution approvals still apply. Approved AI execution
+itself still has no Treg connection; the search step remains separate. The manifest cannot enable
+execution, expand the selected company scope, or override a human decision.
+
+Observed name-bearing URLs stay first, followed by search-discovered hypotheses, then guessed URLs
+within the existing three-URL cap. Discovered `.edu`, `.org`, or differently branded hosts therefore
+need not lose their place to repeated `.com` guesses. Known social/ATS and regulatory reference links
+(such as `eeoc.gov`) are excluded from corporate candidate slots. Search titles and snippets are not
+identity evidence: every suggested website still undergoes the existing DNS, robots, freshness,
+name-grounding, sibling-site, and AI identity checks. Existing namesake-guess restrictions remain.
+Changed manifest URLs invalidate the local retry cooldown; unchanged hypotheses do not.
+
+Optional read-only evidence preparation can attempt up to two explicitly linked About, careers, legal, or privacy
+pages when a fetched corporate homepage contains fewer than 200 characters of extracted text.
+Use `npm run pipeline:identity -- prepare --input targets.json --output var/identity-packets.json --recover-corporate-pages`
+with the existing local Supabase configuration. Preparation does not invoke Ollama or write company/review rows.
+These requests share the existing website HTTP budget, robots rules, and size/time limits; redirects
+off the original corporate host are refused before fetching the destination. The first readable page
+replaces the thin source rather than increasing the evidence-source cap. If recovery fails, the thin
+page is excluded from model input and the candidate stays held. Frozen historical packets are not
+rewritten, and no missing corporate or Workday evidence is fabricated.
+This option is not automatically enabled in live AI admission; that activation and end-to-end model
+evaluation remain separate follow-up work. No model prompt, verdict threshold, or admission rule changes here.
+
+New `identity-outcomes.json` records include `failure_codes` and per-case `attempts` with the corporate
+URL, collection errors, model error, verdict, explanation, and consistency holds. DNS failures, access
+blocks, missing inputs, thin pages, model mismatches, and policy holds are kept distinct. These codes
+describe observed failures, not independently verified company identities or proof of Cloudflare.
+Confirmed outcomes have no aggregate failure codes even if an earlier candidate URL failed.
+
 The new output directory records selected names, a baseline, stage reports, frozen
 identity packets, full verdicts/explanations, candidate outcomes and retained signals.
 Missing-site discoveries and missing model input are counted separately. Legacy review

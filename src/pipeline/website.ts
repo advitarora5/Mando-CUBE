@@ -88,9 +88,10 @@ export class WebsiteHttp {
     throw Error("website robots redirect limit reached");
   }
   // maxBody defaults to MAX_WEBSITE_BODY; only callers with a reason (e.g. SEC filing documents) raise it.
-  async page(value: string, maxBody = MAX_WEBSITE_BODY): Promise<{ url: string; html: string }> {
+  async page(value: string, maxBody = MAX_WEBSITE_BODY, requiredHost?: string): Promise<{ url: string; html: string }> {
     let url = safeUrl(value);
     for (let hop = 0; hop <= 3; hop++) {
+      if (requiredHost && url.hostname !== requiredHost) throw Error("website off-host redirect refused");
       let robots = this.robots.get(url.origin);
       if (robots === undefined) {
         robots = await this.readRobots(url.origin);

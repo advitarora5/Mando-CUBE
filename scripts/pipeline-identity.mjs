@@ -21,8 +21,8 @@ function flags(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i];
-    if (!['--input', '--output', '--labels', '--model', '--limit', '--refresh-jobs', '--corporate-fallback'].includes(key) || key in out) throw Error(`unknown or repeated flag ${key}`);
-    if (key === '--refresh-jobs' || key === '--corporate-fallback') out[key] = true;
+    if (!['--input', '--output', '--labels', '--model', '--limit', '--refresh-jobs', '--corporate-fallback', '--recover-corporate-pages'].includes(key) || key in out) throw Error(`unknown or repeated flag ${key}`);
+    if (key === '--refresh-jobs' || key === '--corporate-fallback' || key === '--recover-corporate-pages') out[key] = true;
     else { if (!argv[i + 1] || argv[i + 1].startsWith('--')) throw Error(`missing value for ${key}`); out[key] = argv[++i]; }
   }
   return out;
@@ -48,7 +48,7 @@ try {
       corporateFallback = { secRows: secFile && existsSync(secFile) ? read(secFile) : null };
     }
     for (const target of targets.slice(0, limit)) {
-      const packet = await prepareIdentityCase(ctx, target, http, { refreshJobs: !!args['--refresh-jobs'], corporateFallback });
+      const packet = await prepareIdentityCase(ctx, target, http, { refreshJobs: !!args['--refresh-jobs'], recoverCorporatePages: !!args['--recover-corporate-pages'], corporateFallback });
       packets.push(packet); save(args['--output'], packets);
       console.log(JSON.stringify({ case_id: packet.id, sources: packet.sources.length, errors: packet.errors }));
     }
