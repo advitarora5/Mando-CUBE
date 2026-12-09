@@ -19,6 +19,7 @@ export const settingsSchema = z.object({
   sign_off: z.string().trim().min(1, "Sign-off cannot be empty.").max(200),
   email_template: z.string().trim().max(4000),
   linkedin_template: z.string().max(1000),
+  hook_examples: z.string().trim().max(4000),
   email_max_words: z.number().int().min(20, "Email word limit must be at least 20.").max(500, "Email word limit must be 500 or fewer."),
   subject_max_words: z.number().int().min(2, "Subject word limit must be at least 2.").max(20, "Subject word limit must be 20 or fewer."),
   go_live_window_days: z.number().int().min(1, "Go-live window must be at least 1 day.").max(3650, "Go-live window must be 3650 days or fewer."),
@@ -65,6 +66,11 @@ Adi`,
 Best,
 {sign_off}`,
   linkedin_template: "Hi {first_name}, ",
+  hook_examples: `Subject: the Friday-night Workday surprise
+The worst Workday release problems tend to surface on a Friday afternoon, when payroll or approvals suddenly behave differently. Has {company} ever had one of those?
+
+Subject: unpopular opinion about Workday release notes
+My take is that Workday release notes tell you what changed, not what it will break. Am I wrong, or does your team read them the same way?`,
   email_max_words: 120,
   subject_max_words: 8,
   go_live_window_days: 180,

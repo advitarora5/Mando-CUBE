@@ -546,3 +546,12 @@ aside.note { padding: var(--s-3) var(--s-4); border: 1px solid var(--border); bo
 /* ---------- Rank delta explanation ---------- */
 .delta-note { margin-top: var(--s-2); color: var(--text-secondary); font-size: var(--fs-sm); line-height: 1.5; }
 .delta-summary { margin-bottom: var(--s-2); font-weight: var(--fw-medium); }
+
+/* ---------- Email options ---------- */
+.options { display: grid; gap: var(--s-2); }
+.option-list { display: grid; gap: var(--s-2); }
+.option { display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.option[aria-busy="true"] { opacity: .6; }
+.option-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.option-subject { margin: 0; font-weight: var(--fw-semibold); }
+.option-email { margin: 0; white-space: pre-wrap; color: var(--text-secondary); line-height: 1.5; }

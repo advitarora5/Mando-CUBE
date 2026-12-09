@@ -51,6 +51,10 @@ export function SettingsForm({ settings: s, updatedAt }: { settings: OutreachSet
       <Text name="email_template" label="Email starter" value={s.email_template} rows={6} />
     </Section>
 
+    <Section title="Email hook examples" intro="Hooks you like. Generate email options on a contact writes five very different 2-3 sentence emails in this energy, never copying the wording. Separate examples with a blank line and start each with Subject:. Use {company} for the company name.">
+      <Text name="hook_examples" label="Hooks that work" value={s.hook_examples} rows={10} help="Add your best ones over time; the more variety here, the more varied the options." />
+    </Section>
+
     <Section title="Limits" intro="LinkedIn messages are fixed at 300 characters, LinkedIn's own connection-note limit.">
       <Num name="email_max_words" label="Email length (words)" value={s.email_max_words} help="Longer generated drafts are rejected." />
       <Num name="subject_max_words" label="Subject length (words)" value={s.subject_max_words} help="Guidance to the model." />
