@@ -63,19 +63,19 @@ export async function createDraft(input: { contact_id: string; company_id: strin
   }
 }
 
-const generateSchema = z.object({ contact_id: z.uuid(), company_id: z.uuid() });
+const generateSchema = z.object({ contact_id: z.uuid(), company_id: z.uuid(), channels: z.array(z.enum(["email", "linkedin"])).min(1).optional() });
 
 // Writes the email and LinkedIn drafts with the model, from the stored evidence and the saved customization.
 // Only channels without a draft are filled, so hand-edited and sent drafts are never replaced.
-export async function generateDrafts(input: { contact_id: string; company_id: string }): Promise<DraftResult> {
+export async function generateDrafts(input: { contact_id: string; company_id: string; channels?: ("email" | "linkedin")[] }): Promise<DraftResult> {
   try {
     await requireSession();
-    const { contact_id, company_id } = generateSchema.parse(input);
+    const { contact_id, company_id, channels } = generateSchema.parse(input);
     const db = database();
     const { data: contact } = await db.from("contacts").select("id, name, title, outreach_drafts(channel)").eq("id", contact_id).eq("company_id", company_id).maybeSingle();
     if (!contact) throw new Error("Contact not found. Refresh and try again.");
-    const missing = (["email", "linkedin"] as const).filter(channel => !(contact.outreach_drafts ?? []).some((d: { channel: string }) => d.channel === channel));
-    if (!missing.length) throw new Error("This contact already has both drafts.");
+    const missing = (channels ?? ["email", "linkedin"]).filter(channel => !(contact.outreach_drafts ?? []).some((d: { channel: string }) => d.channel === channel));
+    if (!missing.length) throw new Error(channels ? "This contact already has that draft." : "This contact already has both drafts.");
 
     const { data: row } = await db.from("companies").select("*, scores(*), company_insights(why_now_generated, why_now_override)").eq("id", company_id).maybeSingle();
     if (!row) throw new Error("Company not found. Refresh and try again.");

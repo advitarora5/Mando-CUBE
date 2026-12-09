@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { gmailUrl, mailtoUrl, LINKEDIN_LIMIT } from "@/domain/outreach/draft";
 import { safeUrl } from "@/domain/contracts/detail";
 import { createDraft, deleteDraft, generateDrafts, markDraftSent, saveDraft } from "./actions";
+import { EmailOptions } from "./email-options";
 import type { StoredDraft } from "@/server/repositories/outreach-drafts";
 
 type Props = { draft: StoredDraft; companyId: string; email: string | null; linkedinUrl: string | null };
@@ -78,6 +79,8 @@ export function ContactDrafts({ drafts, contactId, companyId, email, linkedinUrl
   const [generating, setGenerating] = useState(false);
   const ordered = drafts.toSorted((a, b) => a.channel.localeCompare(b.channel));
   const missing = (["email", "linkedin"] as const).filter(channel => !drafts.some(d => d.channel === channel));
+  // An email draft the rep edited or sent is never replaced by a generated one.
+  const emailLocked = drafts.some(d => d.channel === "email" && (d.edited || d.sent_at));
 
   async function create(channel: "email" | "linkedin") {
     setCreating(true); setError(null);
@@ -90,7 +93,7 @@ export function ContactDrafts({ drafts, contactId, companyId, email, linkedinUrl
 
   async function generate() {
     setGenerating(true); setError(null);
-    const result = await generateDrafts({ contact_id: contactId, company_id: companyId });
+    const result = await generateDrafts({ contact_id: contactId, company_id: companyId, channels: ["linkedin"] });
     setGenerating(false);
     if (result.error) { setError(result.error); return; }
     setOpen(true);
@@ -102,8 +105,9 @@ export function ContactDrafts({ drafts, contactId, companyId, email, linkedinUrl
     <p className="muted"><Link href="/email-customization">Edit angles, voice and templates</Link></p>
     {!drafts.length && <p className="muted">No drafted messages yet.</p>}
     {ordered.map(d => <DraftCard key={d.id} draft={d} companyId={companyId} email={email} linkedinUrl={linkedinUrl} />)}
-    {missing.length > 0 && <div className="form-buttons"><button className="button" disabled={generating || creating} onClick={generate}>{generating ? "Generating…" : "Generate with AI"}</button>{missing.map(channel => <button key={channel} className="button secondary" disabled={generating || creating} onClick={() => create(channel)}>{channel === "email" ? "Blank email" : "Blank LinkedIn message"}</button>)}</div>}
-    {generating && <p role="status" className="muted">Writing drafts. This can take up to a minute.</p>}
+    <EmailOptions contactId={contactId} companyId={companyId} locked={emailLocked} />
+    {missing.length > 0 && <div className="form-buttons">{missing.includes("linkedin") && <button className="button secondary" disabled={generating || creating} onClick={generate}>{generating ? "Writing…" : "Generate LinkedIn message"}</button>}{missing.map(channel => <button key={channel} className="button secondary" disabled={generating || creating} onClick={() => create(channel)}>{channel === "email" ? "Blank email" : "Blank LinkedIn message"}</button>)}</div>}
+    {generating && <p role="status" className="muted">Writing the LinkedIn message. This can take up to a minute.</p>}
     {error && <p role="alert" className="error-text">{error}</p>}
   </details>;
 }
