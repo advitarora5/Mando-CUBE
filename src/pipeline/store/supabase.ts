@@ -29,10 +29,15 @@ export class SupabaseStore implements PipelineStore {
   readonly kind = "supabase" as const;
   readonly db: SupabaseClient;
   readonly databaseUrl: string;
-  constructor(url: string, key: string, allowRemote?: string) {
+  readonly accountName?: string;
+  readonly jobId?: string;
+  constructor(url: string, key: string, allowRemote?: string, job?: { id: string; token: string; accountName?: string; fetch?: typeof fetch }) {
     assertAllowedTarget(url, allowRemote);
     this.databaseUrl = new URL(url).origin;
-    this.db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    this.accountName = job?.accountName;
+    this.jobId = job?.id;
+    this.db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false },
+      global: job ? { headers: { 'x-mando-job': job.id, 'x-mando-token': job.token }, fetch: job.fetch } : undefined });
   }
 
   // The API returns at most max_rows (1,000 by default) per request, silently. Every list read pages through all rows
@@ -56,7 +61,7 @@ export class SupabaseStore implements PipelineStore {
 
   async startRun(run: { job: string; source_id: string | null; trigger: "schedule" | "manual" | "import_button" }) {
     // started_at and finished_at come from the same (host) clock, so a run never appears to end before it began.
-    return (this.check(await this.db.from("pipeline_runs").insert({ ...run, started_at: new Date().toISOString() }).select("id").single(), "start run") as { id: string }).id;
+    return (this.check(await this.db.from("pipeline_runs").insert({ ...run, ...(this.jobId ? { job_id: this.jobId } : {}), started_at: new Date().toISOString() }).select("id").single(), "start run") as { id: string }).id;
   }
   async finishRun(id: string, r: { status: RunStatus; counts: RunCounts; requests: number; llm_spend_usd: number; treg_spend_usd: number; error: string | null }) {
     this.check(await this.db.from("pipeline_runs").update({ status: r.status, counts: r.counts, requests_made: r.requests, llm_spend_usd: r.llm_spend_usd, treg_spend_usd: r.treg_spend_usd, error: r.error, finished_at: new Date().toISOString() }).eq("id", id), "finish run");
@@ -131,6 +136,8 @@ export class SupabaseStore implements PipelineStore {
       return rows.filter(c => names.has(String(c.meta?.normalized_name ?? ""))).sort((a, b) => a.fetched_at.localeCompare(b.fetched_at) || a.id.localeCompare(b.id)).slice(0, limit);
     }
     let query = this.db.from("pending_captures").select("*").order("fetched_at", { ascending: true }).limit(limit);
+    if (this.accountName) query = this.db.from("pipeline_section_pending_captures").select("*")
+      .eq("meta->>normalized_name", this.accountName).order("fetched_at").order("id").limit(limit);
     if (sourceIds) query = query.in("source_id", sourceIds);
     return this.check(await query, "pending captures") as CaptureRow[];
   }
@@ -164,7 +171,8 @@ export class SupabaseStore implements PipelineStore {
       const names = sectionNames(scope);
       return (await this.scopedRows<SignalRow>(scope, ids => this.db.from("signals").select("*").in("capture_id", ids).is("company_id", null).is("review_item_id", null).order("id"), "section unassigned signals")).filter(s => names.has(normalizeName(s.company_name)));
     }
-    return this.all<SignalRow>(() => this.db.from("signals").select("*").is("company_id", null).is("review_item_id", null).order("id"), "unassigned signals");
+    const rows = await this.all<SignalRow>(() => this.db.from("signals").select("*").is("company_id", null).is("review_item_id", null).order("id"), "unassigned signals");
+    return this.accountName ? rows.filter(s => normalizeName(s.company_name) === this.accountName) : rows;
   }
   async assignSignals(ids: string[], target: { company_id: string } | { review_item_id: string }) {
     if (ids.length) this.check(await this.db.rpc("pipeline_assign_signals", { p_ids: ids, p_company: "company_id" in target ? target.company_id : null, p_review: "review_item_id" in target ? target.review_item_id : null }), "assign signals");
@@ -254,7 +262,8 @@ export class SupabaseStore implements PipelineStore {
       return rows;
     }
     return this.all<ReviewItem>(() => {
-      const query = this.db.from("review_queue").select("*").order("created_at", { ascending: false }).order("id");
+      let query = this.db.from("review_queue").select("*").order("created_at", { ascending: false }).order("id");
+      if (this.accountName) query = query.eq('normalized_name', this.accountName);
       return status ? query.eq("status", status) : query;
     }, "review items");
   }
@@ -274,7 +283,8 @@ export class SupabaseStore implements PipelineStore {
       }, "section sites")).filter(s => names.has(s.normalized_name));
     }
     return this.all<WorkdaySite>(() => {
-      const query = this.db.from("workday_sites").select("*").order("created_at").order("id");
+      let query = this.db.from("workday_sites").select("*").order("created_at").order("id");
+      if (this.accountName) query = query.eq('normalized_name', this.accountName);
       return onlyEnabled ? query.eq("enabled", true) : query;
     }, "workday sites");
   }

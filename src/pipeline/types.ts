@@ -55,7 +55,7 @@ export interface Collector {
 
 // ---------- Model provider ----------
 
-export type LLMRequest = { system: string; user: string; schema: Record<string, unknown>; seed?: number };
+export type LLMRequest = { system: string; user: string; schema: Record<string, unknown>; seed?: number; signal?: AbortSignal };
 export type LLMResponse = { ok: true; json: unknown; raw: string; cost_usd: number; ms: number } | { ok: false; error: string; raw?: string; cost_usd: number; ms: number };
 
 export interface LLMProvider {
@@ -71,7 +71,7 @@ export interface LLMProvider {
 export type TregResult = { ok: true; status: number; body: unknown; cost_usd: number; call_id: string | null } | { ok: false; status: number; error: string; cost_usd: number; body?: unknown; call_id?: string | null };
 
 export interface TregTransport {
-  call(endpoint: string, opts: { query?: Record<string, string | number>; body?: unknown; headers?: Record<string, string>; idempotencyKey?: string; timeoutMs?: number }): Promise<TregResult>;
+  call(endpoint: string, opts: { query?: Record<string, string | number>; body?: unknown; headers?: Record<string, string>; idempotencyKey?: string; timeoutMs?: number; signal?: AbortSignal }): Promise<TregResult>;
 }
 
 // ---------- Store ----------
@@ -257,6 +257,7 @@ export interface SpendGuard {
 }
 
 export type PipelineContext = {
+  accountScope?: { name: string; companyId?: string };
   financialsIndex?: Map<string, number>;
   sectionScope?: SectionScope;
   sectionIssuer?: { cik: number; name: string };

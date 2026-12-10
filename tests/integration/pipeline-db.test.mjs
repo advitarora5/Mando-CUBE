@@ -381,6 +381,8 @@ test('due resolver attempts: persisted timestamps honor separate refresh and mis
 test('full flow on the database: raw rows, sourced signals, pipeline companies, scored with reasons, run log; repeat adds nothing', { skip }, async () => {
   const names = randomNames(15, seed);
   const { ctx } = await freshWorld(names);
+  const runIds = [], startRun = ctx.store.startRun.bind(ctx.store);
+  ctx.store.startRun = async input => { const id = await startRun(input); runIds.push(id); return id; };
   // Simulate a pipeline company left by a previous local test. It must not be
   // scored or researched by this batch, even though its domain is fictional too.
   const unrelatedId = await ctx.store.createPipelineCompany({ name: `Unrelated prior fixture ${seed}`, domain: `unrelated${seed}.example`, employee_count: null,
@@ -423,7 +425,7 @@ test('full flow on the database: raw rows, sourced signals, pipeline companies, 
   assert.ok(boundarySignals > 0, 'existing company got signals');
   assert.equal(boundaryScores.length, 1, 'existing company scores untouched');
 
-  const { data: runs } = await db.from('pipeline_runs').select('job, status, finished_at').gte('started_at', new Date(Date.now() - 600000).toISOString());
+  const { data: runs } = await db.from('pipeline_runs').select('job, status, finished_at').in('id', runIds);
   assert.ok(runs.length >= 8 && runs.every(r => r.finished_at), 'run log written and closed');
 
   const before = { raw: await count('raw_captures'), signals: await count('signals'), companies: await count('companies'), scores: await count('scores'), review: await count('review_queue'), sites: await count('workday_sites') };

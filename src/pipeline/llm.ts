@@ -26,7 +26,7 @@ export class OllamaProvider implements LLMProvider {
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
       const res = await this.fetchImpl(`${this.host}/api/chat`, {
-        method: "POST", signal: controller.signal, headers: { "content-type": "application/json" },
+        method: "POST", signal: request.signal ? AbortSignal.any([controller.signal, request.signal]) : controller.signal, headers: { "content-type": "application/json" },
         body: JSON.stringify({
           model: this.model, stream: false, format: request.schema,
           options: { temperature: 0, seed: request.seed ?? 42, num_ctx: this.numCtx, ...(this.maxOutputTokens ? { num_predict: this.maxOutputTokens } : {}) },
@@ -55,26 +55,30 @@ export class OpenAICompatibleProvider implements LLMProvider {
   private price: { input: number; output: number };
   private fetchImpl: typeof fetch;
   constructor(opts: { name: string; baseUrl: string; apiKey: string; model: string; pricePerMTok: { input: number; output: number }; fetchImpl?: typeof fetch }) {
+    if (![opts.pricePerMTok.input,opts.pricePerMTok.output].every(value=>Number.isFinite(value)&&value>=0)) throw Error('Invalid model pricing');
     this.name = opts.name; this.model = opts.model; this.baseUrl = opts.baseUrl.replace(/\/$/, ""); this.apiKey = opts.apiKey;
     this.price = opts.pricePerMTok; this.fetchImpl = opts.fetchImpl ?? fetch;
-    // 6k input + 1k output tokens is above any single extraction prompt.
-    this.worstCaseUsd = (6000 * this.price.input + 1000 * this.price.output) / 1e6;
+    // Conservative byte-bound input allowance plus the enforced 1k output limit.
+    this.worstCaseUsd = (32000 * this.price.input + 1000 * this.price.output) / 1e6;
   }
   async complete(request: LLMRequest): Promise<LLMResponse> {
     const started = Date.now();
+    if (new TextEncoder().encode(JSON.stringify({ system: request.system, user: request.user, schema: request.schema })).length > 30000)
+      return { ok: false, error: 'Model request exceeds bounded input size', cost_usd: 0, ms: 0 };
     try {
       const res = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
-        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${this.apiKey}` },
+        method: "POST", signal: request.signal ? AbortSignal.any([request.signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000), headers: { "content-type": "application/json", authorization: `Bearer ${this.apiKey}` },
         body: JSON.stringify({
           // Gemini's OpenAI-compatible endpoint answers 400 to a seed field.
-          model: this.model, temperature: 0, ...(this.name === "gemini" ? {} : { seed: request.seed ?? 42 }),
+          model: this.model, max_tokens: 1000, temperature: 0, ...(this.name === "gemini" ? {} : { seed: request.seed ?? 42 }),
           response_format: { type: "json_schema", json_schema: { name: "extraction", strict: false, schema: request.schema } },
           messages: [{ role: "system", content: request.system }, { role: "user", content: request.user }],
         }),
       });
       const data = await res.json().catch(() => null) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } } | null;
       const usage = data?.usage ?? {};
-      const cost = ((usage.prompt_tokens ?? 0) * this.price.input + (usage.completion_tokens ?? 0) * this.price.output) / 1e6;
+      const cost = Number.isFinite(usage.prompt_tokens) && Number.isFinite(usage.completion_tokens)
+        ? (usage.prompt_tokens! * this.price.input + usage.completion_tokens! * this.price.output) / 1e6 : NaN;
       if (!res.ok || !data) return { ok: false, error: `${this.name} HTTP ${res.status}`, cost_usd: cost, ms: Date.now() - started };
       const content = data.choices?.[0]?.message?.content ?? "";
       try { return { ok: true, json: JSON.parse(content), raw: content, cost_usd: cost, ms: Date.now() - started }; }
@@ -92,10 +96,10 @@ export function llmFromEnv(env: NodeJS.ProcessEnv): LLMProvider | null {
   if (choice === "ollama") return new OllamaProvider({ host: env.OLLAMA_HOST, model: env.OLLAMA_MODEL });
   if (env.PIPELINE_ALLOW_PAID_LLM !== "1") throw new Error(`PIPELINE_LLM=${choice} is a paid model; set PIPELINE_ALLOW_PAID_LLM=1 after approval.`);
   if (choice === "openai" && env.OPENAI_API_KEY) {
-    return new OpenAICompatibleProvider({ name: "openai", baseUrl: "https://api.openai.com/v1", apiKey: env.OPENAI_API_KEY, model: env.OPENAI_MODEL ?? "gpt-4o-mini", pricePerMTok: { input: 0.15, output: 0.6 } });
+    return new OpenAICompatibleProvider({ name: "openai", baseUrl: "https://api.openai.com/v1", apiKey: env.OPENAI_API_KEY, model: env.OPENAI_MODEL ?? "gpt-4o-mini", pricePerMTok: { input: Number(env.PIPELINE_LLM_INPUT_USD_PER_MTOK || 0.15), output: Number(env.PIPELINE_LLM_OUTPUT_USD_PER_MTOK || 0.6) } });
   }
   if (choice === "gemini" && env.GEMINI_API_KEY) {
-    return new OpenAICompatibleProvider({ name: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL ?? "gemini-2.0-flash", pricePerMTok: { input: 0.1, output: 0.4 } });
+    return new OpenAICompatibleProvider({ name: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL ?? "gemini-2.0-flash", pricePerMTok: { input: Number(env.PIPELINE_LLM_INPUT_USD_PER_MTOK || 0.1), output: Number(env.PIPELINE_LLM_OUTPUT_USD_PER_MTOK || 0.4) } });
   }
   throw new Error(`PIPELINE_LLM=${choice} needs its API key in the environment.`);
 }

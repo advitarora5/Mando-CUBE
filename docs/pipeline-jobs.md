@@ -7,6 +7,12 @@ empty tables and worker functions; it does not start jobs, enable schedules, or
 change existing pipeline commands. No shared database deployment is performed by
 adding the migration to the repository.
 
+The [local worker integration](pipeline-worker.md) adds migration
+`202612100002_pipeline_job_worker.sql` for token-fenced pipeline writes, atomic
+item admission and shared provider budgets. The remaining-integration checklist
+below describes the original foundation; consult the worker guide for the current
+implementation and the cloud/API work still outstanding.
+
 ## Tables
 
 ### `pipeline_jobs`
