@@ -18,7 +18,9 @@ npx supabase migration up --local
 Create an ignored `.env.jobs.local` containing `PIPELINE_SUPABASE_URL` (normally
 `http://127.0.0.1:54321`) and `PIPELINE_SUPABASE_KEY` (local secret/service-role key
 from `npx supabase status`). Do not copy remote credentials. The development job
-controls reject remote databases, even if `PIPELINE_ALLOW_REMOTE` is set.
+controls reject remote databases by default, even if `PIPELINE_ALLOW_REMOTE` is
+set. Explicit staging controls and hosted preflight are documented in
+[staging setup](pipeline-staging.md).
 
 Queue an existing company or a frozen SEC slice:
 

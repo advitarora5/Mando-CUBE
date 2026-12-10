@@ -10,7 +10,8 @@ import { makeCtx, worldFetch, worldTreg, groundedModel, randomNames, worldTenant
 
 const {db,skip}=await integrationDatabase();
 const check=r=>{assert.ifError(r.error);return r.data;};
-const env={...process.env,PIPELINE_ALLOW_REMOTE:undefined};
+// These tests deliberately execute local fixture providers, including when CI runs on Actions.
+const env={...process.env,PIPELINE_ALLOW_REMOTE:undefined,GITHUB_ACTIONS:undefined,PIPELINE_WORKER_MODE:'local'};
 const context=(names,extra={})=>async store=>({...makeCtx({store,fetch:worldFetch({names}),llm:groundedModel(),treg:worldTreg(),...extra})});
 async function fixture(run) {
   const names=randomNames(2),companies=[],jobs=[],versions=new Set();

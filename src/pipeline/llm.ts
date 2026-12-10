@@ -91,7 +91,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
 // PIPELINE_LLM=ollama (default) | openai | gemini. Paid providers also need PIPELINE_ALLOW_PAID_LLM=1.
 export function llmFromEnv(env: NodeJS.ProcessEnv): LLMProvider | null {
-  const choice = (env.PIPELINE_LLM ?? "ollama").toLowerCase();
+  const choice = (env.PIPELINE_LLM ?? "ollama").trim().toLowerCase();
   if (choice === "none") return null;
   if (choice === "ollama") return new OllamaProvider({ host: env.OLLAMA_HOST, model: env.OLLAMA_MODEL });
   if (env.PIPELINE_ALLOW_PAID_LLM !== "1") throw new Error(`PIPELINE_LLM=${choice} is a paid model; set PIPELINE_ALLOW_PAID_LLM=1 after approval.`);

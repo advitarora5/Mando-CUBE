@@ -7,6 +7,7 @@ import { SupabaseStore } from '../store/supabase.ts';
 import type { PipelineContext } from '../types.ts';
 import { JobRepository, jobRequest, type Job } from './repository.ts';
 import { jobProviders } from './providers.ts';
+import { workerConfiguration } from './config.ts';
 
 type Account = { key: string; name: string; companyId?: string; cik?: number };
 type Options = {
@@ -23,8 +24,11 @@ function merge(a: StageResult,b: StageResult) {
 }
 
 export async function workPipelineJob(options: Options): Promise<Job | null> {
-  const env=options.env, url=env.PIPELINE_SUPABASE_URL, key=env.PIPELINE_SUPABASE_KEY;
-  if (!url || !key) throw Error('Set PIPELINE_SUPABASE_URL and PIPELINE_SUPABASE_KEY');
+  const config=workerConfiguration(options.env);
+  const {url,key}=config;
+  const env: NodeJS.ProcessEnv={...options.env,PIPELINE_SUPABASE_URL:url,PIPELINE_SUPABASE_KEY:key,PIPELINE_ALLOW_REMOTE:config.allowRemote};
+  // Hosted policy/schema reads happen before claiming work; configuration errors leave the queue untouched.
+  if (config.hosted) await new SupabaseStore(url,key,config.allowRemote).settings();
   const repo=new JobRepository(url,key,env.PIPELINE_ALLOW_REMOTE);
   let job=await repo.claim(options.jobId);
   if (!job) return null;
