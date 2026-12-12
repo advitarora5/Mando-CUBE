@@ -20,15 +20,19 @@ This is consistent with cross-file interference in a single shared local databas
 
 Node's flag controls concurrent test-file processes, not the concurrent client/worker requests created inside a test. See [Node's test execution model](https://nodejs.org/docs/latest-v24.x/api/test.html#test-runner-execution-model).
 
-This patch is on local branch `anushka/pr63-staging-review`. It is not pushed, applied to Stefan's branch or proven to fix the live GitHub check. Rerun the actual integration suite and require a green check on the reviewed head before merging. Do not remove the failing assertion or skip required database tests.
+This patch is on local branch `anushka/pr63-staging-review`. It is not pushed, applied to Stefan's branch or proven to fix the live GitHub check. The actual local integration suite passed twice with this change, as recorded below. Require a green GitHub check on the updated head before merging. Do not remove the failing assertion or skip required database tests.
 
 ## Independent local validation
 
 - Installed dependencies from the PR's lockfile.
 - Full offline suite: 784 passed, one failed. The failure is the existing Windows SIGINT process test in `tests/ingestion/scoring-cli.test.mjs`, whose child exits with signal `SIGINT` instead of a normal exit. The Linux GitHub offline suite passed all 785 tests on the same PR head. Do not describe the local full suite as all passing.
-- Docker Desktop's Linux engine was unavailable when checked, so the real local Supabase suite could not yet be rerun for this patch.
+- Real local Supabase integration suite, run from the user's Docker-enabled PowerShell session: **24 passed, zero failures, one optional offline test skipped, on each of two consecutive passes**. The required database tests ran, including the formerly failing full-flow/repeat test, independent claims, cancellation, shared budgets and hard-crash/replacement recovery.
 - Targeted hosted-workflow, staging configuration and provider-boundary suite: 15 passed, zero failures/skips, using the sequential-file flag and mocked external transport.
 - Typecheck, workflow YAML parsing and whitespace checks passed.
+
+The local validation ran December 12, 2026, from `21:20:46.552Z` to `21:23:40.459Z`, against a new isolated project `Mando-CUBE-pr63-cd57412031` at `http://127.0.0.1:55331`. The test database was stopped afterward. Pass durations were 59.162 seconds and 56.910 seconds. The saved local report is `outputs/scheduling-integration/PR63-local-db-check.json` in the parent task workspace; logs are in its `PR63-local-db/cd57412031/` directory. No credentials are included in that report.
+
+The first launcher attempt stopped on an ordinary native stderr progress line before tests started. The PowerShell wrapper was corrected to classify native commands by exit code rather than treating progress as a terminating PowerShell error. That failed setup attempt is not counted as a test pass.
 
 No production/staging database, paid provider or GitHub environment was changed during this review.
 
