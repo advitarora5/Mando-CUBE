@@ -123,6 +123,7 @@ export async function resolverNames(ctx: PipelineContext, max: number, excluded:
 // the whole candidate batch and prevent discovery from moving through the SEC list.
 export async function resolverCandidates(ctx: PipelineContext, max: number, discoveryOnly = false) {
   if (max <= 0) return [];
+  if (ctx.accountScope) return [{ name: ctx.accountScope.name, normalized: normalizeName(ctx.accountScope.name) }];
   if (ctx.sectionScope) {
     if (!ctx.sectionIssuer || !ctx.sectionScope.issuers.some(i => i.cik === ctx.sectionIssuer!.cik && i.name === ctx.sectionIssuer!.name)) throw Error("Section resolver requires an assigned issuer.");
     return [{ name: ctx.sectionIssuer.name, normalized: normalizeName(ctx.sectionIssuer.name) }];

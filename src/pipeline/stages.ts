@@ -117,7 +117,7 @@ export async function extractStage(ctx: PipelineContext, opts: { limit: number; 
     } catch (error) {
       bump(r, "error_extract");
       r.errors.push(`extract ${capture.url}: ${message(error)}`);
-      if (ctx.sectionScope) continue; // Preserve section evidence for retry, including transient database failures.
+      if (ctx.sectionScope || ctx.accountScope) continue; // Preserve job evidence for retry, including transient database failures.
       // A capture its reader cannot read would fail on every run: dead-letter it once, with the reason.
       try { await ctx.store.saveExtraction({ capture_id: capture.id, run_id: ctx.runId, method: "structured", model: "", prompt_version: "", status: "dead_letter", output: null, error: message(error).slice(0, 500), attempts: 1, cost_usd: 0 }); }
       catch { /* the store is failing too; the capture stays queued */ }
@@ -307,7 +307,7 @@ export async function scoreStage(ctx: PipelineContext, opts: { companyIds?: stri
   const claimedCompany = opts.queued ? await ctx.store.companyById(opts.queued.company_id) : null;
   const companies = opts.queued ? (claimedCompany ? [claimedCompany] : []) : (await ctx.store.companies()).filter(c => !opts.companyIds || opts.companyIds.includes(c.id));
   for (const company of companies) {
-    if (!opts.queued && !mayScore(settings, company.pipeline)) { bump(r, "out_of_scope"); continue; }
+    if (!opts.queued && ctx.accountScope?.companyId !== company.id && !mayScore(settings, company.pipeline)) { bump(r, "out_of_scope"); continue; }
     try {
       const signals = await ctx.store.signalsForCompany(company.id);
       const contacts = await ctx.store.contactsForCompany(company.id);

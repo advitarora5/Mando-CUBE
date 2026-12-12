@@ -142,7 +142,8 @@ export async function enrichStage(ctx: PipelineContext, opts: { maxCompanies: nu
     else bump("contact_evidence_inconclusive");
     return review;
   }
-  const companies = (await ctx.store.companies()).filter(c => mayScore(settings, c.pipeline));
+  const companies = (await ctx.store.companies()).filter(c => ctx.accountScope
+    ? c.id === ctx.accountScope.companyId : mayScore(settings, c.pipeline));
   for (const company of companies) {
     if (processed.size >= opts.maxCompanies) break;
     const owner = randomUUID();

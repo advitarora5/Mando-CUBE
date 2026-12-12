@@ -13,7 +13,7 @@ export class HttpTreg implements TregTransport {
   constructor(token: string, org: string | null, fetchImpl: typeof fetch = fetch) {
     this.token = token; this.org = org; this.fetchImpl = fetchImpl;
   }
-  async call(endpoint: string, opts: { query?: Record<string, string | number>; body?: unknown; headers?: Record<string, string>; idempotencyKey?: string; timeoutMs?: number }): Promise<TregResult> {
+  async call(endpoint: string, opts: { query?: Record<string, string | number>; body?: unknown; headers?: Record<string, string>; idempotencyKey?: string; timeoutMs?: number; signal?: AbortSignal }): Promise<TregResult> {
     const url = new URL(`${TREG_BASE}/call/${endpoint}`);
     for (const [key, value] of Object.entries(opts.query ?? {})) url.searchParams.set(key, String(value));
     const headers: Record<string, string> = { "X-Treg-Token": this.token, accept: "application/json", ...opts.headers };
@@ -24,7 +24,7 @@ export class HttpTreg implements TregTransport {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 60000);
     try {
-      const res = await this.fetchImpl(url, { ...init, signal: controller.signal });
+      const res = await this.fetchImpl(url, { ...init, signal: opts.signal ? AbortSignal.any([controller.signal, opts.signal]) : controller.signal });
       const rawCost = res.headers.get("x-treg-cost-micro");
       const cost = rawCost !== null && /^\d+$/.test(rawCost) ? Number(rawCost) / 1e6 : NaN;
       if (ZERO_COST_ENDPOINTS.has(endpoint) && res.ok && (rawCost === null || !rawCost.trim() || !Number.isFinite(cost) || cost !== 0)) {

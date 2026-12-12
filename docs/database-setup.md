@@ -27,6 +27,11 @@ Append new score rows; never update a row referenced by history. Immutable datab
 
 ### Ingestion pipeline tables
 
+The durable hosted-job foundation is described in [pipeline jobs](pipeline-jobs.md):
+`pipeline_jobs`, `pipeline_job_items`, `pipeline_job_spend`, and
+`pipeline_job_callbacks`, plus an optional `pipeline_runs.job_id` link. Its additive
+migration does not enqueue work or enable any schedule.
+
 Added by `202610120001_ingestion_foundation.sql`. It only adds tables and a view; the tables above are not altered.
 
 - pipeline_settings: scoring scope (`pipeline_only` until the depth group switches it to `all`), the ready-for-contacts threshold (Budget + Release + Timing, default 25/50), signal freshness (14 days) and per-run request, model-spend and new-company caps. `src/domain/ingestion/settings.ts` validates them.
