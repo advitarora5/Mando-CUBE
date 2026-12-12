@@ -105,7 +105,7 @@ already made by an external provider. Keep model pricing current before paid use
 tests. Configure local database credentials and require database tests:
 
 ```bash
-PIPELINE_REQUIRE_DATABASE_TESTS=1 node --env-file=.env.jobs.local --test tests/integration/pipeline-jobs-db.test.mjs tests/integration/pipeline-worker-db.test.mjs
+PIPELINE_REQUIRE_DATABASE_TESTS=1 node --env-file=.env.jobs.local --test --test-concurrency=1 tests/integration/pipeline-jobs-db.test.mjs tests/integration/pipeline-worker-db.test.mjs
 ```
 
 The worker tests use real local Supabase with recorded source responses and fake
@@ -114,6 +114,11 @@ shared-budget contention, cancellation, runtime/AI caps, and SIGKILL recovery in
 a separate Node process. Tests expire the killed worker's lease directly instead
 of waiting five minutes. Temporary job records are cleaned up; append-only raw
 captures and their detached historical run logs remain as fictional test evidence.
+
+Integration test files run sequentially because they share one database and some
+fixtures count all rows or change enabled sites. Concurrent test-file cleanup can
+otherwise change another test's snapshot. This does not serialize the competing
+clients or child worker processes created inside an individual concurrency test.
 
 ## Next integrations
 

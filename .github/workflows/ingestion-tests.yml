@@ -36,4 +36,7 @@ jobs:
           set -euo pipefail
           PIPELINE_SUPABASE_KEY="$(npx supabase status -o env | grep '^SECRET_KEY=' | cut -d= -f2- | tr -d '"')"
           export PIPELINE_SUPABASE_KEY
-          node --test tests/integration/*.test.mjs
+          # These files share one local database and change global fixture state.
+          # Keep their setup/count/cleanup windows apart. Individual tests still
+          # exercise competing clients and worker processes concurrently.
+          node --test --test-concurrency=1 tests/integration/*.test.mjs
