@@ -2,7 +2,11 @@
   "name": "mando-cube",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "mando": "scripts/mando.mjs"
+  },
   "scripts": {
+    "mando": "node scripts/mando.mjs",
     "dev": "next dev --hostname 127.0.0.1",
     "dev:local": "node --env-file-if-exists=.env.local --env-file=.env.pipeline.local scripts/dev-local.mjs",
     "build": "next build --webpack",
