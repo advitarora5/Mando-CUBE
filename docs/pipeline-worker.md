@@ -120,12 +120,13 @@ fixtures count all rows or change enabled sites. Concurrent test-file cleanup ca
 otherwise change another test's snapshot. This does not serialize the competing
 clients or child worker processes created inside an individual concurrency test.
 
-## Next integrations
+## API and next integrations
 
-Add authenticated API job creation/status/cancel/resume, GitHub Actions dispatch
-and recovery scheduling, full-parent orchestration, callback delivery and the
-`mando` API wrapper. These are separate from the local worker. Production execution
-and live hosted-model quality/cost validation remain separate rollout checks.
+The [pipeline job API](pipeline-jobs-api.md) exposes authenticated job creation,
+status, cancellation and resume for CLI and agent clients. Next integrations
+include automatic worker dispatch and recovery scheduling, full-parent
+orchestration, callback delivery and the `mando` API wrapper. Production
+execution and hosted model quality and cost still require live validation.
 
 ## Validation — December 10, 2026
 

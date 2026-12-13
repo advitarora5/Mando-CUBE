@@ -9,8 +9,8 @@ export function sectionNames(scope: SectionScope): Set<string> {
   return new Set(scope.issuers.map(i => normalizeName(i.name)).filter(n => n && !ambiguous.has(n)));
 }
 
-export function loadSectionScope(number: number): SectionScope {
-  const { manifest, sections } = loadSections();
+export function loadSectionScope(number: number, manifestUrl?: URL): SectionScope {
+  const { manifest, sections } = loadSections(manifestUrl);
   const section = sections.find(s => s.number === number);
   if (!section) throw Error("Choose an explicit section number from 1 to 10.");
   const names = new Map<string, number>();

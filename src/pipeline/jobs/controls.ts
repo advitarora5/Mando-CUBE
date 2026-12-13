@@ -1,13 +1,20 @@
 import {z} from 'zod';
+import { SECTION_COUNT } from '../sections.ts';
 import {jobRequest} from './repository.ts';
 
 const uuid=z.uuid();
-const limits=z.object({
-  max_companies:z.number().int().positive().max(2147483647),
-  max_runtime_seconds:z.number().int().positive().max(2147483647),
-  max_ai_usd:z.number().finite().nonnegative().max(99999999.999999),
-  max_treg_usd:z.number().finite().nonnegative().max(99999999.999999),
-});
+const limits = {
+  max_companies: z.number().int().positive().max(2147483647).default(1),
+  max_runtime_seconds: z.number().int().positive().max(2147483647).default(300),
+  max_ai_usd: z.number().finite().nonnegative().max(99999999.999999).default(0),
+  max_treg_usd: z.number().finite().nonnegative().max(99999999.999999).default(0),
+};
+const options = { ...limits, request: jobRequest.default(jobRequest.parse({})) };
+export const createJobRequest = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('company'), company_id: uuid.transform(id => id.toLowerCase()), ...options }),
+  z.strictObject({ kind: z.literal('slice'), slice_number: z.number().int().min(1).max(SECTION_COUNT), ...options }),
+]);
+export type CreateJobRequest = z.output<typeof createJobRequest>;
 
 export function parseJobControl(argv:string[]) {
   if (argv.filter(a=>a==='--staging').length>1) throw Error('Repeated --staging option');
@@ -29,10 +36,16 @@ export function parseJobControl(argv:string[]) {
       opts[flag]=Number(value);
     }
   }
-  const company=target==='company'?uuid.parse(scope):null;
-  const slice=target==='slice'?z.number().int().min(1).max(10).parse(Number(scope)):null;
-  const caps=limits.parse({max_companies:opts['--max-companies']??1,max_runtime_seconds:opts['--max-runtime']??300,
-    max_ai_usd:opts['--max-ai']??0,max_treg_usd:opts['--max-treg']??0});
-  return {staging,command:'create',kind:target as 'company'|'slice',company_id:company,slice_number:slice,...caps,
-    request:jobRequest.parse({no_llm:!!opts['--no-llm'],no_treg:!!opts['--no-treg']})} as const;
+  const scopeInput = target === 'company' ? { company_id: scope } : { slice_number: Number(scope) };
+  const job = createJobRequest.parse({
+    kind: target,
+    ...scopeInput,
+    max_companies: opts['--max-companies'],
+    max_runtime_seconds: opts['--max-runtime'],
+    max_ai_usd: opts['--max-ai'],
+    max_treg_usd: opts['--max-treg'],
+    request: { no_llm: !!opts['--no-llm'], no_treg: !!opts['--no-treg'] },
+  });
+  const scopeFields = job.kind === 'company' ? { ...job, slice_number: null } : { ...job, company_id: null };
+  return { ...scopeFields, staging, command: 'create' } as const;
 }
