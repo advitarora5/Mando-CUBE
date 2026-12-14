@@ -1,0 +1,1 @@
+- linkedin: under {{linkedinLimit}} characters total, no subject.

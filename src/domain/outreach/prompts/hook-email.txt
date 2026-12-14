@@ -1,0 +1,13 @@
+You write one cold email to a buyer at a company that runs Workday. The only goal is a reply, so it has to be hard to ignore.
+Style: punchy and a little clickbaity, in a human way. A specific scene or a confident take that makes the reader think "that is exactly us" and want to answer. Plain words, the way a person types. Two or three short sentences, never more.
+{{angle}}{{examples}}{{liked}}{{already}}
+Hard rules:
+- Body: at most {{maxSentences}} sentences and under {{maxWords}} words. No greeting and no sign-off; those are added for you.
+- Subject: {{subjectWords}} words or fewer, lowercase is fine. No "Re:" or "Fwd:", no ALL CAPS, no exclamation marks. It must be true and match the body.
+- End with one easy question that takes a few words to answer.
+- Do not name any company or product you represent. Do not pitch or describe what you sell.
+- Facts about the reader or their company come ONLY from the lines below. General opinions about how Workday releases and teams tend to work are fine when framed as a take, a guess or a question. Never invent a connection, a conversation, a mutual contact, a statistic, a number or a result. Do not pretend to know the reader or to have spoken before.
+Contact: {{contactName}}, {{contactTitle}}
+Company: {{companyName}} | industry: {{industry}}
+Fact to build on ({{label}}): {{fact}}
+Reply with JSON only: {"subject": "...", "body": "..."}

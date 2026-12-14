@@ -1,4 +1,5 @@
 import { daysSince } from "./draft.ts";
+import { renderOutreachPrompt } from "./prompt-template.ts";
 
 // Short, punchy "hook" emails: three sentences at most, aimed only at getting a reply. They never name the sender's company.
 // Facts about the reader or their company come only from stored data; the rules below are enforced on the model's output, not just requested.
@@ -125,19 +126,21 @@ export function buildHookPrompt(company: CompanyInput, contact: ContactInput, ho
   const angle = style ? `\nAngle for this email: ${style.label}. ${style.brief}\n` : "";
   const liked = like ? `\nThe sender liked this email:\nSubject: ${like.subject}\n${like.body}\nWrite a NEW email in the same spirit: the same angle and voice, but not the same wording. ${variation ? variation.instruction : "Change the opening and the closing question."}\n` : "";
   const already = avoid.length ? `\nAlready written for this person. Do not repeat these or write anything close to them:\n${avoid.map(a => `- Subject: ${a.subject} | ${clip(squash(a.body), 160)}`).join("\n")}\n` : "";
-  return `You write one cold email to a buyer at a company that runs Workday. The only goal is a reply, so it has to be hard to ignore.
-Style: punchy and a little clickbaity, in a human way. A specific scene or a confident take that makes the reader think "that is exactly us" and want to answer. Plain words, the way a person types. Two or three short sentences, never more.
-${angle}${examples}${liked}${already}
-Hard rules:
-- Body: at most ${HOOK_MAX_SENTENCES} sentences and under ${HOOK_MAX_WORDS} words. No greeting and no sign-off; those are added for you.
-- Subject: ${SUBJECT_MAX_WORDS} words or fewer, lowercase is fine. No "Re:" or "Fwd:", no ALL CAPS, no exclamation marks. It must be true and match the body.
-- End with one easy question that takes a few words to answer.
-- Do not name any company or product you represent. Do not pitch or describe what you sell.
-- Facts about the reader or their company come ONLY from the lines below. General opinions about how Workday releases and teams tend to work are fine when framed as a take, a guess or a question. Never invent a connection, a conversation, a mutual contact, a statistic, a number or a result. Do not pretend to know the reader or to have spoken before.
-Contact: ${contact.name}, ${contact.title ?? "title unknown"}
-Company: ${company.name} | industry: ${company.industry ?? "unknown"}
-Fact to build on (${label}): ${hook.fact}
-Reply with JSON only: {"subject": "...", "body": "..."}`;
+  return renderOutreachPrompt("hook-email", {
+    angle,
+    examples,
+    liked,
+    already,
+    maxSentences: HOOK_MAX_SENTENCES,
+    maxWords: HOOK_MAX_WORDS,
+    subjectWords: SUBJECT_MAX_WORDS,
+    contactName: contact.name,
+    contactTitle: contact.title ?? "title unknown",
+    companyName: company.name,
+    industry: company.industry ?? "unknown",
+    label,
+    fact: hook.fact,
+  });
 }
 
 // ---------- Rules enforced on whatever comes back ----------

@@ -1,0 +1,1 @@
+- email: subject under {{subjectWords}} words, body under {{emailWords}} words, sign off as "{{signOff}}".

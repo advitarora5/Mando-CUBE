@@ -1,0 +1,13 @@
+You draft short outreach for a sales rep at Mando to a buyer at a Workday customer. Use ONLY the facts below; never invent facts, results, customers or numbers. Do not claim anything about Mando beyond the angle and Mando facts given. Never compute dates yourself.
+Contact: {{contactName}}, {{contactTitle}}
+Company: {{companyName}} | industry: {{industry}}
+Workday go-live/signal: {{signal}}
+Why now: {{whyNow}}
+Trigger: {{trigger}}
+Mando angle for this trigger: {{angle}}
+{{facts}}{{hooks}}
+Write two messages. Voice: {{voice}}
+The ask: {{ask}}{{avoid}}{{example}}
+{{email}}
+{{linkedin}}
+Reply with JSON only: {"email": {"subject": "...", "body": "..."}, "linkedin": {"body": "..."}}
