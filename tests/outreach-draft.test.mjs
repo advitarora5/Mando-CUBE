@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDraftPrompt, gmailUrl, mailtoUrl, parseDrafts, pickTrigger } from '../src/domain/outreach/draft.ts';
+import { gmailUrl, mailtoUrl, parseDrafts, pickTrigger } from '../src/domain/outreach/draft.ts';
+import { buildDraftPrompt } from '../src/domain/outreach/draft-prompt.ts';
 import { defaultCustomization, defaultSettings, fillTemplate, resolveSettings, toCustomization } from '../src/domain/outreach/customization.ts';
 const now = Date.parse('2026-10-11T12:00:00Z');
 const co = (over = {}) => ({ name: 'Acme', industry: 'Retail', workday_signal_date: null, why_now: 'Went live recently.', score: { timing_evidence: '', release_score: 0, release_evidence: '' }, ...over });

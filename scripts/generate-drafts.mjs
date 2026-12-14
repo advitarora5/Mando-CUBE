@@ -2,7 +2,8 @@ import { applyTierRules } from '../src/domain/scoring/tier-rules.ts';
 // Drafts a LinkedIn message and an email per contact from stored evidence. Dry run by default: review the printout, then add --apply. --only=<text> limits to company names containing <text>.
 // Local Ollama by default. For OpenRouter set DRAFTS_LLM_BASE_URL=https://openrouter.ai/api/v1, DRAFTS_LLM_API_KEY and DRAFTS_LLM_MODEL in .env.local. Hand-edited drafts and drafts already sent are never overwritten; contacts that already have drafts are skipped unless --force.
 import { createClient } from "@supabase/supabase-js";
-import { buildDraftPrompt, parseDrafts, pickTrigger } from "../src/domain/outreach/draft.ts";
+import { parseDrafts, pickTrigger } from "../src/domain/outreach/draft.ts";
+import { buildDraftPrompt } from "../src/domain/outreach/draft-prompt.ts";
 import { resolveSettings, toCustomization } from "../src/domain/outreach/customization.ts";
 
 const env = process.env;

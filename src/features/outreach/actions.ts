@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { database } from "@/server/db";
 import { fillTemplate, toCustomization } from "@/domain/outreach/customization";
-import { buildDraftPrompt, parseDrafts, pickTrigger } from "@/domain/outreach/draft";
+import { parseDrafts, pickTrigger } from "@/domain/outreach/draft";
+import { buildDraftPrompt } from "@/domain/outreach/draft-prompt";
 import { completeJson } from "@/server/outreach-llm";
 import { fetchSettings } from "@/server/repositories/outreach-settings";
 
