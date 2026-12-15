@@ -18,7 +18,7 @@ Run options:
   --no-llm                 Disable language model calls
   --no-treg                Disable treg calls
 
-Set MANDO_API_URL to the app origin and MANDO_API_TOKEN to the pipeline API bearer token.
+Set MANDO_API_URL to the app origin and MANDO_API_TOKEN to a pipeline API key.
 Successful commands print JSON. See docs/pipeline-jobs-api.md for supported values.`;
 
 const numericOptions = {
@@ -102,7 +102,7 @@ async function main([command, ...args]) {
   const { path, method, body } = parseCommand(command, args);
   const url = new URL(path, apiOrigin(process.env.MANDO_API_URL));
   const token = process.env.MANDO_API_TOKEN?.trim();
-  if (!token || /\s/.test(token)) throw Error('Set MANDO_API_TOKEN to the pipeline API bearer token.');
+  if (!token || /\s/.test(token)) throw Error('Set MANDO_API_TOKEN to a pipeline API key.');
 
   const headers = { Accept: 'application/json', Authorization: `Bearer ${token}` };
   if (body) headers['Content-Type'] = 'application/json';

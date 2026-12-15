@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { handlePipelineJob } from '../../src/server/pipeline-jobs-api.ts';
+import { hashAgentKey } from '../../src/server/agent-auth.ts';
+import { handlePipelineJob as handle } from '../../src/server/pipeline-jobs-api.ts';
 
-const token = 'test-only-pipeline-api-token-123456789';
+const handlePipelineJob = (request, operation, environment) => handle(request, operation, environment, keys);
+
+// Key checks are covered against real Postgres in tests/agent-api-keys.test.mjs; this fake store
+// stands in for them so these tests can focus on job behaviour.
+const token = `mando_operator_${'a'.repeat(43)}`;
+const operatorKeyId = randomUUID();
+const keys = {
+  findByHash: async hash => hash === hashAgentKey(token) ? { id: operatorKeyId, kind: 'operator', revoked_at: null } : null,
+  consumeQuota: async () => 0,
+};
 const env = {
-  PIPELINE_JOBS_API_TOKEN: token,
   PIPELINE_WORKER_MODE: 'staging',
   PIPELINE_SUPABASE_URL: 'https://job-api-fixture.supabase.co',
   PIPELINE_SUPABASE_KEY: 'test-key',
@@ -40,7 +49,7 @@ test('create queues a company with bounded defaults on the approved staging data
       kind: 'company', company_id: companyId, slice_number: null,
       request: { no_llm: true, no_treg: true, top_n: 3 },
       max_companies: 1, max_runtime_seconds: 300, max_ai_usd: 0, max_treg_usd: 0,
-      requested_by: 'pipeline-api', assignment_version: null,
+      requested_by: operatorKeyId, assignment_version: null,
     });
     return Response.json({ id, status: 'queued' });
   });

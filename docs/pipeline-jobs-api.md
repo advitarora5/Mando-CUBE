@@ -1,7 +1,7 @@
 # Pipeline job API
 
 The CLI and agent can use these endpoints to queue and control existing worker
-jobs. Requests use `Authorization: Bearer <token>` and JSON responses. Use
+jobs. Requests use `Authorization: Bearer <api-key>` and JSON responses. Use
 `Content-Type: application/json` when creating a job.
 
 | Method | Path | Result |
@@ -32,14 +32,30 @@ can queue a new job, so check the response before manually retrying creation.
 All limits shown are their defaults. The provider flags default to false.
 `top_n` accepts 1–200 and defaults to 10. Set both provider flags to true for a
 source-only staging test. Errors use `{ "error": { "code": "...", "message": "..." } }`.
-Expected failures include `400` for invalid input, `401` for invalid credentials,
-`404` for missing records or unknown actions, `409` for a disallowed resume,
-and `503` when the API token is unconfigured.
+Expected failures include `400` for invalid input, `401` for a missing, unknown
+or revoked key, `403` when a read key attempts an operator action, `404` for
+missing records or unknown actions, `409` for a disallowed resume, `429` with
+`Retry-After` when a key exceeds its per-minute limit, and `503` when the
+database is unconfigured.
 
-Set `PIPELINE_JOBS_API_TOKEN` to a dedicated, randomly generated secret of at
-least 32 characters on the API server. It grants operator access to jobs on the
-configured database. Supply it only to trusted CLI and agent clients over HTTPS
-on hosted deployments. Configure `PIPELINE_SUPABASE_URL` and
+## API keys
+
+Each client gets its own key. A `read` key can only check job status. An
+`operator` key can also create, cancel and resume jobs. Each key allows 60
+requests a minute by default, counted in the database so the limit holds
+across server instances. Created jobs record the key's ID in `requested_by`.
+
+```bash
+npm run --silent agent-key -- create "nightly agent" --kind read
+npm run --silent agent-key -- create "local CLI" --kind operator --rate-limit 120
+npm run --silent agent-key -- list
+npm run --silent agent-key -- revoke <key-id>
+```
+
+Add `--staging` to manage keys on the staging project. `create` prints the
+key once; the database stores only its SHA-256 hash, so a lost key must be
+revoked and replaced. Supply keys only to trusted clients over HTTPS on hosted
+deployments. Configure `PIPELINE_SUPABASE_URL` and
 `PIPELINE_SUPABASE_KEY` server-side. Local database access is the default.
 For hosted access, set `PIPELINE_WORKER_MODE=staging` and configure the staging
 project references described in [staging setup](pipeline-staging.md).
