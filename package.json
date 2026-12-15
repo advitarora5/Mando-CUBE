@@ -27,6 +27,7 @@
     "pipeline": "node --env-file-if-exists=.env.pipeline.local scripts/pipeline.mjs",
     "pipeline:worker": "node --env-file-if-exists=.env.pipeline.local scripts/pipeline-worker.mjs",
     "pipeline:job": "node --env-file-if-exists=.env.pipeline.local scripts/pipeline-job.mjs",
+    "agent-key": "node --env-file-if-exists=.env.pipeline.local scripts/agent-key.mjs",
     "pipeline:benchmark": "node --env-file=.env.pipeline.local scripts/pipeline-local-benchmark.mjs",
     "pipeline:identity": "node --env-file-if-exists=.env.pipeline.local scripts/pipeline-identity.mjs",
     "pipeline:admission:local": "node --env-file-if-exists=.env.pipeline.local scripts/pipeline-admission-local.mjs",

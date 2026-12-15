@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
@@ -6,33 +5,33 @@ import { jobControlDatabase } from '../pipeline/jobs/config.ts';
 import { createJobRequest } from '../pipeline/jobs/controls.ts';
 import { queueJob } from '../pipeline/jobs/queue.ts';
 import { JobRepository } from '../pipeline/jobs/repository.ts';
+import { authenticate, failure, supabaseKeyStore, type AgentKeyStore } from './agent-auth.ts';
 
 const jobId = z.uuid();
 const jobFields = 'id,kind,company_id,slice_number,assignment_version,status,request,progress,max_companies,max_runtime_seconds,max_ai_usd,max_treg_usd,runtime_seconds,created_at,started_at,finished_at,cancel_requested_at,attempt_count,stop_reason,last_error,result_summary';
 const headers = { 'Cache-Control': 'no-store' };
 
-function failure(status: number, code: string, message: string) {
-  return Response.json({ error: { code, message } }, {
-    status,
-    headers: status === 401 ? { ...headers, 'WWW-Authenticate': 'Bearer' } : headers,
-  });
-}
-
-function digest(value: string) {
-  return createHash('sha256').update(value).digest();
-}
-
 type Operation = { type: 'create' } | { type: 'status'; id: string } | { type: 'control'; id: string; action: string };
 
-export async function handlePipelineJob(request: Request, operation: Operation, env = process.env) {
-  const token = env.PIPELINE_JOBS_API_TOKEN;
-  if (!token || token.length < 32) {
+// `keys` is injectable so tests can check keys against a real Postgres instead of Supabase.
+export async function handlePipelineJob(request: Request, operation: Operation, env = process.env, keys?: AgentKeyStore) {
+  let database: ReturnType<typeof jobControlDatabase>;
+  let repo: JobRepository;
+  try {
+    database = jobControlDatabase(env, env.PIPELINE_WORKER_MODE === 'staging');
+    repo = new JobRepository(database.url, database.key, database.allowRemote);
+  } catch {
     return failure(503, 'not_configured', 'Pipeline job API is unavailable.');
   }
-  const supplied = /^Bearer (\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-  if (!supplied || !timingSafeEqual(digest(token), digest(supplied))) {
-    return failure(401, 'unauthorized', 'A valid bearer token is required.');
+
+  let auth;
+  try {
+    auth = await authenticate(request, operation.type === 'status' ? 'read' : 'operator', keys ?? supabaseKeyStore(repo.db));
+  } catch {
+    console.error('Pipeline job API key check failed');
+    return failure(503, 'auth_unavailable', 'Could not verify the API key.');
   }
+  if (!auth.ok) return auth.response;
 
   const parsed = operation.type === 'create'
     ? createJobRequest.safeParse(await request.json().catch(() => undefined))
@@ -48,11 +47,9 @@ export async function handlePipelineJob(request: Request, operation: Operation, 
   }
 
   try {
-    const database = jobControlDatabase(env, env.PIPELINE_WORKER_MODE === 'staging');
-    const repo = new JobRepository(database.url, database.key, database.allowRemote);
     if (typeof parsed.data !== 'string') {
       const manifestUrl = pathToFileURL(resolve('src/data/sec-sections-v1.json'));
-      const { data, error } = await queueJob(repo, database, parsed.data, 'pipeline-api', manifestUrl);
+      const { data, error } = await queueJob(repo, database, parsed.data, auth.key.id, manifestUrl);
       if (error?.code === '23503' && parsed.data.kind === 'company') {
         return failure(404, 'not_found', 'Company not found.');
       }

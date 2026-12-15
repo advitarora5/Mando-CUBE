@@ -5,8 +5,9 @@
 your PATH, register the package with `npm link`.
 
 Set `MANDO_API_URL` to the deployed app's HTTPS origin or a local HTTP origin.
-Set `MANDO_API_TOKEN` in your shell to the API deployment's
-`PIPELINE_JOBS_API_TOKEN` using your team's secret storage.
+Set `MANDO_API_TOKEN` in your shell to an operator API key (or a read key for
+`status` only) from your team's secret storage. See
+[API keys](pipeline-jobs-api.md#api-keys) for creating one.
 
 ```bash
 mando run company <company-uuid> --no-llm --no-treg
